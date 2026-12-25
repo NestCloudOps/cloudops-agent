@@ -1,0 +1,47 @@
+name: Linux agent
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm lint && pnpm test
+      - run: bash -n packaging/install.sh && bash packaging/build.sh
+      - run: |
+          cd release
+          sha256sum -c SHA256SUMS
+          mkdir smoke
+          tar -xf cloudops-agent-linux-amd64.tar.gz -C smoke
+          cd smoke
+          node/bin/node -e "require('./dist/monitoring')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-amd64
+          path: release/*
+  draft:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-amd64
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF_NAME" == "v$(tar -xOf cloudops-agent-linux-amd64.tar.gz ./package.json | jq -r .version)" ]]
+          gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" --draft --generate-notes install.sh SHA256SUMS cloudops-agent-linux-amd64.tar.gz

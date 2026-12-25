@@ -1,0 +1,21 @@
+[Unit]
+Description=CloudOps host monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=cloudops-agent
+Group=cloudops-agent
+EnvironmentFile=/etc/cloudops-agent/agent.env
+Environment=CLOUDOPS_TOKEN_FILE=/etc/cloudops-agent/token
+WorkingDirectory=/opt/cloudops-agent/current
+ExecStart=/opt/cloudops-agent/current/node/bin/node dist/main.js
+Restart=on-failure
+RestartSec=15s
+TimeoutStopSec=25s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

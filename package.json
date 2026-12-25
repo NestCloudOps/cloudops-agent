@@ -1,0 +1,27 @@
+{
+  "name": "cloudops-agent",
+  "private": true,
+  "version": "1.0.0",
+  "packageManager": "pnpm@10.30.3",
+  "scripts": {
+    "build": "tsc",
+    "test": "pnpm build && node --test test/*.test.cjs",
+    "lint": "tsc --noEmit",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.2.8",
+    "@nestjs/core": "^11.2.8",
+    "@nestjs/config": "^4",
+    "@nestjs/schedule": "^6",
+    "@nestjs/axios": "^4",
+    "axios": "^1",
+    "reflect-metadata": "^0.2",
+    "rxjs": "^7"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "prettier": "^3",
+    "typescript": "^5.9"
+  }
+}
