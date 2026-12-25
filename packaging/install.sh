@@ -8,8 +8,11 @@ libc=$(getconf GNU_LIBC_VERSION) || fail "Requires glibc."
 [[ $libc == glibc* ]] && printf '%s\n' 2.28 "${libc#glibc }" | sort -VC || fail "Requires glibc >= 2.28."
 base=$1 api=$2 server=$3 action=$4
 [[ $base =~ ^https://[a-zA-Z0-9.:-]+/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+/releases/download/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Invalid release URL."
-[[ $api =~ ^https://[A-Za-z0-9.:-]+(/[A-Za-z0-9._-]+)*$ && $server =~ ^[a-f0-9-]{36}$ ]] || fail "Invalid server."
+[[ $api =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._-]+)*$ && $server =~ ^[a-f0-9-]{36}$ ]] || fail "Invalid server."
 [[ $action == configure || $action == upgrade ]] || fail "Choose configure or upgrade."
+if [[ $api == http://* ]]; then
+ echo "Warning: HTTP sends the agent token and metrics unencrypted. Use only on trusted development networks." >&2
+fi
 root=/opt/cloudops-agent
 etc=/etc/cloudops-agent
 service=cloudops-agent.service
@@ -19,13 +22,23 @@ exec 9>/run/cloudops-agent-install.lock
 flock -n 9 || fail "Another installation is in progress."
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
+upgrade_for_http=no
 old=$(readlink "$root/current" || true)
 if [[ $action == upgrade && $old == "$root/releases/$version."* ]]; then
  echo "Already running $version."
  exit 0
 fi
 if [[ -n $old ]]; then
- grep -Fxq "CLOUDOPS_SERVER_ID=$server" "$etc/agent.env" && grep -Fxq "CLOUDOPS_URL=$api" "$etc/agent.env" || fail "This installation belongs to a different server or API."
+ grep -Fxq "CLOUDOPS_SERVER_ID=$server" "$etc/agent.env" || fail "This installation belongs to a different server."
+ if ! grep -Fxq "CLOUDOPS_URL=$api" "$etc/agent.env"; then
+  [[ $action == configure ]] || fail "API changed. Run the install command and supply a token for the new address."
+  if [[ $api == http://* && $old == "$root/releases/v1.0.0."* ]]; then
+   read -rp "HTTP requires a newer agent. Upgrade to $version and reconfigure? [y/N] " answer
+   [[ $answer == [Yy] ]] || exit 0
+   upgrade_for_http=yes
+  fi
+  echo "New API address: $api"
+ fi
  if [[ $action == configure ]]; then
   read -rp 'Replace the current token? [y/N] ' answer
   [[ $answer == [Yy] ]] || exit 0
@@ -34,7 +47,7 @@ elif [[ $action == upgrade ]]; then
  fail "Install the agent first."
 fi
 
-if [[ -z $old || $action == upgrade ]]; then
+if [[ -z $old || $action == upgrade || $upgrade_for_http == yes ]]; then
  fetch(){ curl --proto '=https' -fsSL --max-time 180 "$base/$1" -o "$work/$1"; }
  fetch SHA256SUMS
  fetch "$archive"

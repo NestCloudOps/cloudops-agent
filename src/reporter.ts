@@ -7,13 +7,13 @@ import { join } from "node:path";
 export function validate(env: Record<string, unknown>) {
   const endpoint = new URL(String(env.CLOUDOPS_URL));
   if (
-    endpoint.protocol !== "https:" ||
+    !["http:", "https:"].includes(endpoint.protocol) ||
     endpoint.username ||
     endpoint.password ||
     endpoint.search ||
     endpoint.hash
   )
-    throw Error("Expected HTTPS API base");
+    throw Error("Expected HTTP or HTTPS API base");
   const token = readFileSync(String(env.CLOUDOPS_TOKEN_FILE), "utf8").trim();
   if (
     !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.[\w-]{43}$/.test(token) ||

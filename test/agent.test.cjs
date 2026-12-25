@@ -51,3 +51,35 @@ test("reporter sends unique reports and confines the token to its header", async
   assert.notEqual(payload.reportId, calls[1][1].reportId);
   assert.equal(JSON.stringify(payload).includes("dummy"), false);
 });
+
+test("API base preserves the protocol and rejects unsupported or credential-bearing URLs", () => {
+  const { validate } = require("../dist/reporter");
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "agent-"));
+  const id = "9cb08cf5-1bd4-459f-8d14-6c9c99a75424";
+  const token = path.join(tmp, "token");
+  try {
+    fs.writeFileSync(token, id + "." + "a".repeat(43), { mode: 0o600 });
+    const config = (url) =>
+      validate({
+        CLOUDOPS_URL: url,
+        CLOUDOPS_TOKEN_FILE: token,
+        CLOUDOPS_SERVER_ID: id,
+      });
+    for (const api of [
+      "http://172.22.112.1:3000/api",
+      "https://example.com/api",
+    ])
+      assert.equal(config(api).endpoint, api + "/metrics");
+    for (const api of [
+      "ftp://example.com/api",
+      "http://user:pass@host/api",
+      "https://host/api?q=1",
+      "http://host/api#fragment",
+    ])
+      assert.throws(() => config(api));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
